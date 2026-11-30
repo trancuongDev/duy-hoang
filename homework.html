@@ -4577,7 +4577,7 @@ function buildQEditor(q,idx,qNum) {
         style="width:100%;border:1.5px solid #c7d2fe;border-radius:10px;padding:.6rem .85rem;font-size:.88rem;font-family:'Courier New',monospace;resize:vertical;background:#fff;color:#1e1b4b;transition:border-color .2s"
         onfocus="this.style.borderColor='#6366f1'" onblur="this.style.borderColor='#c7d2fe'"
       >${esc(_qdata(q).solution||'')}</textarea>
-      <div id="sol_lip_${q._id}" style="margin-top:.4rem;font-size:.85rem;line-height:1.7;color:var(--text);word-break:break-word;border-left:2px solid #a5b4fc;padding:.25rem .5rem;background:rgba(255,255,255,.55);border-radius:0 6px 6px 0">${_qdata(q).solution?esc(_qdata(q).solution):'<em style="color:var(--muted);font-style:italic;font-size:.82rem">(chưa có lời giải)</em>'}</div>
+      <div id="sol_lip_${q._id}" style="margin-top:.4rem;font-size:.85rem;line-height:1.7;color:var(--text);word-break:break-word;border-left:2px solid #a5b4fc;padding:.25rem .5rem;background:rgba(255,255,255,.55);border-radius:0 6px 6px 0">${_qdata(q).solution?esc(_qdata(q).solution).replace(/\n/g,'<br>'):'<em style="color:var(--muted);font-style:italic;font-size:.82rem">(chưa có lời giải)</em>'}</div>
 
       <!-- ═══ ẢNH TRONG LỜI GIẢI ═══ -->
       <div class="section-title" style="margin:.6rem 0 .35rem;color:#4338ca">🖼️ Hình ảnh trong lời giải <span style="background:#e0e7ff;color:#3730a3;font-size:.66rem;font-weight:700;padding:.1rem .4rem;border-radius:5px;margin-left:.3rem">tuỳ chọn</span></div>
