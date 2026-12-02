@@ -15,6 +15,8 @@ ALTER TABLE homework ADD COLUMN IF NOT EXISTS grading_notes     TEXT        DEFA
 ALTER TABLE homework ADD COLUMN IF NOT EXISTS deleted_at        TIMESTAMPTZ DEFAULT NULL;
 -- Cho phép GV bật "Cho xem lời giải" — HS xem lời giải chi tiết sau khi nộp bài
 ALTER TABLE homework ADD COLUMN IF NOT EXISTS show_solution     BOOLEAN     DEFAULT FALSE;
+-- Cho phép HS chuyển tab tự do khi làm bài (tắt cảnh báo rời trang)
+ALTER TABLE homework ADD COLUMN IF NOT EXISTS allow_tab_switch  BOOLEAN     DEFAULT FALSE;
 
 -- ────────────────────────────────────────────────────────────────
 -- PHẦN 2: Bảng exam_progress — live monitor
