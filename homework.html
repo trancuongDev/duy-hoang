@@ -2467,12 +2467,31 @@ async function renderAdminNotDone() {
 // ═══════════════════════════════════════════
 function renderAdminSubmissions(filterHwId=null) {
   const el=document.getElementById('hwContent');
+
+  // ── Build danh sách đề để lọc ──
+  const hwIds = [...new Set(allSubmissions.map(s => s.homework_id))];
+  const hwOptions = hwIds.map(id => {
+    const hw = allHomework.find(h => h.id == id);
+    return `<option value="${id}" ${filterHwId==id?'selected':''}>${esc(hw?.title||'Bài tập #'+id)}</option>`;
+  }).join('');
+
+  const filterBar = `
+    <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:1rem;flex-wrap:wrap">
+      <span style="font-size:.82rem;font-weight:700;color:var(--muted);white-space:nowrap">🔍 Lọc theo đề:</span>
+      <select id="subFilterHw" onchange="renderAdminSubmissions(this.value?parseInt(this.value):null)"
+        style="flex:1;min-width:200px;max-width:420px;padding:.45rem .75rem;border:1.5px solid var(--border);border-radius:9px;font-size:.86rem;background:var(--card);color:var(--text);cursor:pointer;outline:none">
+        <option value="">— Tất cả đề —</option>
+        ${hwOptions}
+      </select>
+      ${filterHwId ? `<button onclick="renderAdminSubmissions(null)" style="padding:.42rem .85rem;border:1.5px solid var(--border);border-radius:9px;background:var(--card);color:var(--muted);font-size:.82rem;font-weight:700;cursor:pointer;white-space:nowrap">✕ Bỏ lọc</button>` : ''}
+    </div>`;
+
   let subs = filterHwId ? allSubmissions.filter(s=>s.homework_id===filterHwId) : allSubmissions;
-  if (!subs.length) { el.innerHTML=`<div class="hw-empty"><div class="hw-empty-icon">📭</div><p>Chưa có bài nộp nào.</p></div>`; return; }
+  if (!subs.length) { el.innerHTML= filterBar + `<div class="hw-empty"><div class="hw-empty-icon">📭</div><p>Chưa có bài nộp nào.</p></div>`; return; }
   const hwMap={};
   subs.forEach(s=>{ (hwMap[s.homework_id]||(hwMap[s.homework_id]=[])).push(s); });
 
-  el.innerHTML = Object.entries(hwMap).map(([hwId,items])=>{
+  el.innerHTML = filterBar + Object.entries(hwMap).map(([hwId,items])=>{
     const hw=allHomework.find(h=>h.id==hwId);
 
     // ── Tính thứ hạng cho từng bài nộp trong bài tập này ──
@@ -2548,6 +2567,7 @@ function renderAdminSubmissions(filterHwId=null) {
               <div style="font-size:.77rem;color:var(--muted);margin-top:.1rem">
                 ${(s.class_name||'').split(',').map(c=>c.trim()).filter(Boolean).map(c=>`<span style="background:var(--primary-light);color:var(--primary);border-radius:5px;padding:.08rem .4rem;font-size:.7rem;font-weight:700;margin-right:.2rem">${esc(c)}</span>`).join('')||''}
                 · Nộp: ${fmtDate(s.submitted_at)}
+                ${s.time_used ? `· <span style="background:#ede9fe;color:#5b21b6;border-radius:5px;padding:.08rem .4rem;font-size:.7rem;font-weight:700">⏱ ${Math.floor(s.time_used/60)}p${String(s.time_used%60).padStart(2,'0')}s</span>` : ''}
               </div>
               ${chips.length ? `<div style="display:flex;flex-wrap:wrap;gap:.28rem;margin-top:.45rem">${chips.join('')}</div>` : ''}
             </div>
