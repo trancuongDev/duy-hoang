@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8"/>
@@ -529,6 +529,43 @@
   font-size:.78rem;font-weight:700;color:var(--muted);
   margin-right:.25rem;white-space:nowrap;
 }
+
+/* ═══ INSERT BETWEEN QUESTIONS ═══ */
+.insert-q-wrap {
+  position:relative; height:16px; margin:0; display:flex; align-items:center; justify-content:center;
+  z-index:4;
+}
+.insert-q-wrap::before {
+  content:''; position:absolute; left:0; right:0; top:50%; height:1.5px;
+  background:transparent; transition:background .18s;
+}
+.insert-q-wrap:hover::before {
+  background:linear-gradient(90deg, transparent, var(--primary), transparent);
+}
+.insert-q-wrap:hover .insert-q-btn { opacity:1; pointer-events:auto; transform:translateY(-50%) scale(1); }
+.insert-q-btn {
+  opacity:0; pointer-events:none;
+  transform:translateY(-50%) scale(.94);
+  transition:opacity .18s, transform .18s;
+  position:absolute; top:50%;
+  display:flex; gap:.25rem; align-items:center;
+  background:var(--card);
+  border:1.5px solid var(--primary);
+  border-radius:10px;
+  padding:.22rem .55rem .22rem .45rem;
+  white-space:nowrap; z-index:5; cursor:default;
+  box-shadow:0 2px 12px rgba(99,102,241,.18);
+}
+.insert-q-btn .insert-label {
+  font-size:.65rem; font-weight:800; color:var(--primary);
+  letter-spacing:.3px; text-transform:uppercase; margin-right:.15rem; white-space:nowrap;
+}
+.insert-q-btn button {
+  font-size:.68rem; font-weight:700; border-radius:6px; padding:.18rem .5rem;
+  border:1.5px solid; cursor:pointer; white-space:nowrap; transition:all .12s;
+  display:inline-flex; align-items:center; gap:.2rem;
+}
+.insert-q-btn button:hover { transform:translateY(-1px); box-shadow:0 2px 8px rgba(0,0,0,.12); }
 
 /* ═══ LIVE LATEX INLINE PREVIEW ═══ */
 .lip { font-size:.84rem;line-height:1.65;padding:.2rem .45rem;color:var(--text);
@@ -1426,7 +1463,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (_hwMaintenanceShown) return;
       if (document.getElementById('modalHW')?.classList.contains('open'))    return;
       if (document.getElementById('modalGrade')?.classList.contains('open')) return;
-      if (adminTab === 'live') return; // live tự có interval riêng
+      if (adminTab === 'live') return;
       try {
         await loadAdminData();
         if      (adminTab === 'list')        renderAdminList();
@@ -1435,13 +1472,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       } catch(e) {}
     }, 30000);
 
-    // Live monitor — vẫn cần interval 2s vì exam_progress cập nhật liên tục
-    setInterval(async () => {
-      if (_hwMaintenanceShown) return;
-      if (adminTab !== 'live') return;
-      if (document.getElementById('modalHW')?.classList.contains('open')) return;
-      try { await _renderLiveTable(true); } catch(e) {}
-    }, 2000);
   } else {
     document.getElementById('studentTabs').style.display = 'block';
     document.getElementById('hwSubtitle').textContent = 'Làm bài và theo dõi kết quả';
@@ -1802,7 +1832,8 @@ async function loadAdminData() {
   const [hwR,subR] = await Promise.all([
     // Chỉ lấy bài chưa xóa (deleted_at IS NULL)
     sb.from('homework').select('*').is('deleted_at', null).order('created_at',{ascending:false}),
-    sb.from('homework_submissions').select('*').order('submitted_at',{ascending:false})
+    // Không select answers (jsonb nặng) — chỉ load khi mở chấm bài
+    sb.from('homework_submissions').select('id,homework_id,username,student_name,class_name,note,status,score,max_score,manual_scores,time_used,attempt,tab_violations,force_submitted,submitted_at,feedback').order('submitted_at',{ascending:false}).limit(500)
   ]);
   allHomework    = hwR.data  || [];
   allSubmissions = subR.data || [];
@@ -2089,15 +2120,12 @@ function switchAdminTab(tab, btn) {
   adminTab = tab;
   _adminTabToken++;
   const myToken = _adminTabToken;
-  // Reset live tracking khi rời tab live để lần sau vào lại không bị trùng
-  if (tab !== 'live') _liveInitialized = false;
 
   setSideTab(tab);
 
   if (tab==='list')        renderAdminList();
   else if (tab==='submissions') renderAdminSubmissions();
   else if (tab==='notdone')     renderAdminNotDone();
-  else if (tab==='live')        renderAdminLive();
   else if (tab==='trash')       renderAdminTrash();
 
   if (tab==='submissions') _clearSubmissionBadge();
@@ -2491,7 +2519,13 @@ function renderAdminSubmissions(filterHwId=null) {
   const hwMap={};
   subs.forEach(s=>{ (hwMap[s.homework_id]||(hwMap[s.homework_id]=[])).push(s); });
 
-  el.innerHTML = filterBar + Object.entries(hwMap).map(([hwId,items])=>{
+  // Sắp xếp bài nộp trong mỗi đề: mới nhất lên đầu
+  Object.values(hwMap).forEach(items => items.sort((a,b) => new Date(b.submitted_at) - new Date(a.submitted_at)));
+
+  // Sắp xếp các đề: đề có bài nộp mới nhất lên đầu
+  const sortedEntries = Object.entries(hwMap).sort(([,a],[,b]) => new Date(b[0].submitted_at) - new Date(a[0].submitted_at));
+
+  el.innerHTML = filterBar + sortedEntries.map(([hwId,items])=>{
     const hw=allHomework.find(h=>h.id==hwId);
 
     // ── Tính thứ hạng cho từng bài nộp trong bài tập này ──
@@ -2566,7 +2600,7 @@ function renderAdminSubmissions(filterHwId=null) {
               </div>
               <div style="font-size:.77rem;color:var(--muted);margin-top:.1rem">
                 ${(s.class_name||'').split(',').map(c=>c.trim()).filter(Boolean).map(c=>`<span style="background:var(--primary-light);color:var(--primary);border-radius:5px;padding:.08rem .4rem;font-size:.7rem;font-weight:700;margin-right:.2rem">${esc(c)}</span>`).join('')||''}
-                · Nộp: ${fmtDate(s.submitted_at)}
+                · Nộp: ${s.submitted_at ? new Date(s.submitted_at).toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—'}
                 ${s.time_used ? `· <span style="background:#ede9fe;color:#5b21b6;border-radius:5px;padding:.08rem .4rem;font-size:.7rem;font-weight:700">⏱ ${Math.floor(s.time_used/60)}p${String(s.time_used%60).padStart(2,'0')}s</span>` : ''}
               </div>
               ${chips.length ? `<div style="display:flex;flex-wrap:wrap;gap:.28rem;margin-top:.45rem">${chips.join('')}</div>` : ''}
@@ -2859,608 +2893,6 @@ function viewSubmissionsFor(hwId) {
   adminTab='submissions';
   setSideTab('submissions');
   renderAdminSubmissions(hwId);
-}
-
-// ═══════════════════════════════════════════
-// RENDER ADMIN — ĐANG LÀM BÀI (REALTIME)
-// ═══════════════════════════════════════════
-async function renderAdminLive() {
-  const el = document.getElementById('hwContent');
-  const myToken = _adminTabToken;
-
-  // Dừng interval cũ nếu có
-  if (_liveRefreshInterval) { clearInterval(_liveRefreshInterval); _liveRefreshInterval = null; }
-
-  el.innerHTML = `
-    <div style="background:linear-gradient(135deg,#1e1b4b,#4338ca);border-radius:16px;padding:1.1rem 1.4rem;margin-bottom:1.25rem;color:#fff;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem">
-      <div>
-        <div style="font-size:1rem;font-weight:900;display:flex;align-items:center;gap:.5rem">
-          <span id="livePulse" style="width:10px;height:10px;border-radius:50%;background:#ef4444;display:inline-block;box-shadow:0 0 0 3px rgba(239,68,68,.3);animation:livePulseAnim 1s ease-in-out infinite;flex-shrink:0"></span>
-          Theo dõi học sinh đang làm bài
-        </div>
-        <div style="font-size:.75rem;opacity:.65;margin-top:.2rem">Tự động cập nhật mỗi 2 giây</div>
-      </div>
-      <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
-        <span id="liveLastUpdate" style="font-size:.72rem;opacity:.6">—</span>
-        <span id="liveActiveCount" style="background:rgba(239,68,68,.25);border:1.5px solid rgba(239,68,68,.5);color:#fca5a5;border-radius:20px;padding:.2rem .75rem;font-size:.8rem;font-weight:800">0 học sinh</span>
-      </div>
-    </div>
-
-    <!-- Bộ lọc -->
-    <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem;align-items:center" id="liveFilters">
-      <select id="liveHwFilter" onchange="window._liveHwId=this.value;_renderLiveTable()"
-        style="padding:.45rem .8rem;border:1.5px solid var(--border);border-radius:10px;outline:none;font-size:.84rem;background:var(--card);color:var(--text)">
-        <option value="all">📋 Tất cả bài tập</option>
-        ${allHomework.filter(h=>!h.is_draft).map(h=>`<option value="${h.id}">${esc(h.title)}</option>`).join('')}
-      </select>
-      <select id="liveClassFilter" onchange="window._liveCls=this.value;_renderLiveTable()"
-        style="padding:.45rem .8rem;border:1.5px solid var(--border);border-radius:10px;outline:none;font-size:.84rem;background:var(--card);color:var(--text)">
-        <option value="all">🏫 Tất cả lớp</option>
-      </select>
-      <button onclick="renderAdminLive()" style="padding:.45rem .85rem;border:1.5px solid var(--primary);color:var(--primary);border-radius:10px;background:var(--primary-light);font-size:.84rem;font-weight:700;cursor:pointer">🔄 Làm mới</button>
-      <button id="liveAlertToggle" onclick="_toggleLiveAlert(this)"
-        style="padding:.45rem .85rem;border:1.5px solid #10b981;color:#065f46;border-radius:10px;background:#d1fae5;font-size:.84rem;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:.35rem">
-        🔔 Thông báo: BẬT
-      </button>
-    </div>
-
-    <!-- Thống kê tiến độ theo bài -->
-    <div id="liveStatsPanel" style="margin-bottom:1rem"></div>
-
-    <!-- Bảng -->
-    <div id="liveTableWrap">
-      <div style="text-align:center;padding:3rem 1rem;color:var(--muted)">
-        <div style="font-size:2rem;margin-bottom:.5rem">⏳</div>
-        <div>Đang tải...</div>
-      </div>
-    </div>`;
-
-  // Thêm CSS animation nếu chưa có
-  if (!document.getElementById('_liveStyle')) {
-    const s = document.createElement('style');
-    s.id = '_liveStyle';
-    s.textContent = `
-      @keyframes livePulseAnim {
-        0%,100% { box-shadow: 0 0 0 2px rgba(239,68,68,.3); }
-        50%      { box-shadow: 0 0 0 6px rgba(239,68,68,.08); }
-      }
-      .live-row-entering { animation: liveRowIn .35s ease; }
-      @keyframes liveRowIn { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:none} }
-      .prog-bar-wrap { background:var(--bg);border-radius:20px;height:8px;overflow:hidden;min-width:80px; }
-      .prog-bar-fill { height:100%;border-radius:20px;transition:width .6s ease;background:linear-gradient(90deg,#6366f1,#8b5cf6); }
-    `;
-    document.head.appendChild(s);
-  }
-
-  // Khởi tạo window vars cho filter
-  window._liveHwId = 'all';
-  window._liveCls  = 'all';
-
-  // Reset tracking — chỉ clear khi vào tab lần đầu
-  // Các lần re-render sau KHÔNG reset để tránh thông báo trùng
-  if (!_liveInitialized) {
-    _liveInitialized = true;
-    _liveKnownIds.clear();
-    _lastTabViolations = {};
-  }
-
-  // Load lớp vào filter
-  try {
-    const { data: clsData } = await sb.from('classes').select('name').order('name');
-    const clsSel = document.getElementById('liveClassFilter');
-    if (clsSel && clsData) {
-      clsData.forEach(c => {
-        const o = document.createElement('option'); o.value = c.name; o.textContent = c.name;
-        clsSel.appendChild(o);
-      });
-    }
-  } catch(e) {}
-
-  // Check token trước khi render - tab có thể đã đổi trong lúc fetch class
-  if (_adminTabToken !== myToken) return;
-
-  // Render lần đầu
-  await _renderLiveTable();
-  // (auto-refresh 2s được xử lý bởi global interval trong DOMContentLoaded)
-}
-
-// Render/cập nhật bảng theo dõi
-async function _renderLiveTable(silent = false) {
-  if (adminTab !== 'live') return;
-
-  try {
-    // Fetch học sinh đang active — loại bỏ những ai không cập nhật trong 30s (coi như đã thoát)
-    const cutoff = new Date(Date.now() - 30 * 1000).toISOString();
-    let query = sb.from('exam_progress')
-      .select('*')
-      .eq('status', 'active')
-      .gte('updated_at', cutoff)
-      .order('updated_at', { ascending: false });
-
-    const hwId = window._liveHwId || 'all';
-    if (hwId !== 'all') query = query.eq('homework_id', parseInt(hwId));
-
-    const { data, error } = await query;
-    if (error) {
-      console.warn('[LiveMonitor] fetch error:', error.message, error.code, error.details);
-      throw error;
-    }
-
-    const cls = window._liveCls || 'all';
-    const rows = (data || []).filter(r => {
-      if (cls === 'all') return true;
-      return (r.class_name || '').split(',').map(c => c.trim()).includes(cls);
-    });
-
-    // Cập nhật badge
-    const badge = document.getElementById('liveActiveCount');
-    if (badge) badge.textContent = `${rows.length} học sinh`;
-
-    // Cập nhật badge sidebar
-    const sideBadge = document.getElementById('liveBadge');
-    if (sideBadge) {
-      if (rows.length > 0) { sideBadge.style.display = 'inline'; sideBadge.textContent = rows.length; }
-      else { sideBadge.style.display = 'none'; }
-    }
-
-    // Kiểm tra học sinh mới & vi phạm tab
-    _checkNewStudents(rows);
-
-    // Cập nhật thống kê tiến độ (không await để không chặn render bảng)
-    _renderLiveStats(rows).catch(() => {});
-
-    // Cập nhật thời gian
-    const lu = document.getElementById('liveLastUpdate');
-    if (lu) lu.textContent = 'Cập nhật: ' + new Date().toLocaleTimeString('vi-VN');
-
-    const wrap = document.getElementById('liveTableWrap');
-    if (!wrap) return;
-
-    if (!rows.length) {
-      wrap.innerHTML = `
-        <div style="text-align:center;padding:3.5rem 1rem;color:var(--muted)">
-          <div style="font-size:2.5rem;margin-bottom:.75rem">🎯</div>
-          <div style="font-weight:700;font-size:.95rem;margin-bottom:.3rem">Không có học sinh nào đang làm bài</div>
-          <div style="font-size:.83rem">Trang này tự động cập nhật mỗi 2 giây.</div>
-          <div style="font-size:.75rem;color:var(--muted);margin-top:.5rem">Học sinh cần bắt đầu làm bài để xuất hiện ở đây.</div>
-        </div>`;
-      return;
-    }
-
-    // ── Nếu đã có bảng rồi thì chỉ cập nhật từng ô (không rebuild DOM) ──
-    const existingTable = wrap.querySelector('table');
-    const existingIds   = existingTable
-      ? new Set([...existingTable.querySelectorAll('tr[data-uid]')].map(r => r.dataset.uid))
-      : new Set();
-    const newIds = new Set(rows.map(r => `${r.homework_id}_${r.username}`));
-
-    // Nếu danh sách thay đổi (có người mới / ai đó nộp xong) → rebuild toàn bộ
-    const needRebuild = !existingTable
-      || existingIds.size !== newIds.size
-      || [...newIds].some(id => !existingIds.has(id));
-
-    if (needRebuild) {
-      _buildLiveTable(wrap, rows);
-    } else {
-      // Chỉ update các ô số liệu
-      _updateLiveCells(rows);
-    }
-
-  } catch(err) {
-    console.warn('Live monitor error:', err);
-    if (!silent) {
-      const wrap = document.getElementById('liveTableWrap');
-      if (wrap) wrap.innerHTML = `
-        <div style="padding:1.5rem;background:#fef2f2;border:1.5px solid #fca5a5;border-radius:12px">
-          <div style="color:#991b1b;font-weight:700;margin-bottom:.4rem">⚠️ Lỗi tải dữ liệu</div>
-          <div style="color:#7f1d1d;font-size:.85rem">${err.message}</div>
-          <div style="color:#9ca3af;font-size:.78rem;margin-top:.5rem">
-            Hãy chạy file <b>supabase_exam_progress.sql</b> trong Supabase SQL Editor để tạo bảng.<br/>
-            Mã lỗi: <code>${err.code || 'unknown'}</code>
-          </div>
-        </div>`;
-    }
-  }
-}
-
-function _buildLiveTable(wrap, rows) {
-  const now = Date.now();
-  let html = `
-    <div style="overflow-x:auto;border-radius:14px;border:1.5px solid var(--border)">
-      <table style="width:100%;border-collapse:collapse;min-width:760px">
-        <thead>
-          <tr style="background:var(--primary-light)">
-            <th style="padding:.6rem 1rem;text-align:left;font-size:.78rem;font-weight:800;color:var(--primary);white-space:nowrap">Học sinh</th>
-            <th style="padding:.6rem 1rem;text-align:left;font-size:.78rem;font-weight:800;color:var(--primary)">Lớp</th>
-            <th style="padding:.6rem 1rem;text-align:left;font-size:.78rem;font-weight:800;color:var(--primary)">Bài tập</th>
-            <th style="padding:.6rem 1rem;text-align:center;font-size:.78rem;font-weight:800;color:var(--primary)">Làm đến câu</th>
-            <th style="padding:.6rem 1rem;text-align:left;font-size:.78rem;font-weight:800;color:var(--primary)">Tiến độ</th>
-            <th style="padding:.6rem 1rem;text-align:left;font-size:.78rem;font-weight:800;color:#f59e0b">⚑ Đánh dấu</th>
-            <th style="padding:.6rem 1rem;text-align:center;font-size:.78rem;font-weight:800;color:#ef4444">⚠️ Vi phạm</th>
-            <th style="padding:.6rem 1rem;text-align:center;font-size:.78rem;font-weight:800;color:var(--primary)">Thời gian</th>
-            <th style="padding:.6rem 1rem;text-align:center;font-size:.78rem;font-weight:800;color:var(--primary)">Hoạt động</th>
-            <th style="padding:.6rem 1rem;text-align:center;font-size:.78rem;font-weight:800;color:#ef4444">Hành động</th>
-          </tr>
-        </thead>
-        <tbody>`;
-
-  rows.forEach((r, i) => {
-    const uid = `${r.homework_id}_${r.username}`;
-    const hw  = allHomework.find(h => h.id == r.homework_id);
-    const hwTitle  = hw ? hw.title : `Bài #${r.homework_id}`;
-    const total    = r.total_questions || 1;
-    const answered = r.answered_count || 0;
-    const curQ     = (r.current_question || 0) + 1;
-    const pct      = Math.round(answered / total * 100);
-    const barColor = pct >= 80 ? 'linear-gradient(90deg,#10b981,#059669)'
-                   : pct >= 50 ? 'linear-gradient(90deg,#f59e0b,#d97706)'
-                   : 'linear-gradient(90deg,#6366f1,#8b5cf6)';
-    const elapsed  = r.elapsed_secs || 0;
-    const em = Math.floor(elapsed / 60), es = elapsed % 60;
-    const elapsedStr = `${em}:${String(es).padStart(2,'0')}`;
-    const timeLimit  = hw?.time_limit ? hw.time_limit * 60 : null;
-    const timeLimitStr = hw?.time_limit ? `/ ${hw.time_limit} phút` : '';
-    let timeColor = 'var(--text)';
-    if (timeLimit) {
-      const rem = timeLimit - elapsed;
-      if (rem < 120) timeColor = '#ef4444';
-      else if (rem < 300) timeColor = '#f59e0b';
-    }
-    const { actStr, actColor } = _liveActLabel(now, r.updated_at);
-    const init  = (r.student_name || r.username || '?').split(' ').pop()[0]?.toUpperCase() || '?';
-    const rowBg = i % 2 === 0 ? 'var(--card)' : 'var(--bg)';
-    const tabV  = r.tab_violations || 0;
-    const tabVHtml = tabV > 0
-      ? `<span style="display:inline-flex;align-items:center;gap:.22rem;background:#fff7ed;color:#c2410c;border:1.5px solid #fdba74;border-radius:20px;padding:.2rem .6rem;font-size:.8rem;font-weight:800">⚠️ ${tabV}</span>`
-      : `<span style="color:var(--muted);font-size:.75rem">—</span>`;
-
-    html += `
-      <tr style="background:${rowBg};border-top:1px solid var(--border)" data-uid="${uid}">
-        <td style="padding:.65rem 1rem">
-          <div style="display:flex;align-items:center;gap:.55rem">
-            <div style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#4f46e5);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.82rem;flex-shrink:0">${init}</div>
-            <div>
-              <div style="font-weight:700;font-size:.88rem">${esc(r.student_name || r.username)}</div>
-              <div style="font-size:.7rem;color:var(--muted);font-family:monospace">${esc(r.username)}</div>
-            </div>
-          </div>
-        </td>
-        <td style="padding:.65rem 1rem">
-          <div style="display:flex;flex-wrap:wrap;gap:.2rem">
-            ${(r.class_name||'—').split(',').map(c=>c.trim()).filter(Boolean).map(c=>
-              `<span style="background:var(--primary-light);color:var(--primary);border-radius:6px;padding:.12rem .45rem;font-size:.72rem;font-weight:700">${esc(c)}</span>`
-            ).join('') || '<span style="color:var(--muted);font-size:.82rem">—</span>'}
-          </div>
-        </td>
-        <td style="padding:.65rem 1rem">
-          <div style="font-size:.82rem;font-weight:600;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(hwTitle)}">${esc(hwTitle)}</div>
-        </td>
-        <td style="padding:.65rem 1rem;text-align:center" data-cell="curq">
-          <span style="background:linear-gradient(135deg,#1e1b4b,#4338ca);color:#fff;border-radius:20px;padding:.25rem .8rem;font-size:.85rem;font-weight:900">Câu ${curQ}</span>
-        </td>
-        <td style="padding:.65rem 1rem;min-width:140px" data-cell="prog">
-          <div style="font-size:.75rem;font-weight:700;color:var(--muted);margin-bottom:.3rem">${answered}/${total} câu (${pct}%)</div>
-          <div class="prog-bar-wrap"><div class="prog-bar-fill" style="width:${pct}%;background:${barColor}"></div></div>
-        </td>
-        <td style="padding:.65rem 1rem;min-width:120px" data-cell="flagged">
-          ${_renderFlaggedCells(r.flagged_questions)}
-        </td>
-        <td style="padding:.65rem 1rem;text-align:center" data-cell="tabv">
-          ${tabVHtml}
-        </td>
-        <td style="padding:.65rem 1rem;text-align:center" data-cell="time">
-          <span style="font-size:.88rem;font-weight:800;font-variant-numeric:tabular-nums;color:${timeColor}">${elapsedStr}</span>
-          ${timeLimitStr ? `<div style="font-size:.68rem;color:var(--muted)">${timeLimitStr}</div>` : ''}
-        </td>
-        <td style="padding:.65rem 1rem;text-align:center" data-cell="act">
-          <span style="font-size:.75rem;font-weight:700;color:${actColor}">${actStr}</span>
-        </td>
-        <td style="padding:.65rem 1rem;text-align:center" data-cell="actions">
-          <button onclick="adminForceSubmit('${esc(r.homework_id)}','${esc(r.username)}','${(r.student_name||r.username).replace(/'/g,"&#39;")}')"
-            style="display:inline-flex;align-items:center;gap:.3rem;background:#ef4444;color:#fff;border:none;border-radius:8px;padding:.38rem .7rem;font-size:.75rem;font-weight:800;cursor:pointer;white-space:nowrap;transition:filter .15s"
-            onmouseover="this.style.filter='brightness(1.15)'" onmouseout="this.style.filter=''">
-            📤 Buộc nộp
-          </button>
-        </td>
-      </tr>`;
-  });
-
-  html += `</tbody></table></div>`;
-  wrap.innerHTML = html;
-}
-
-function _updateLiveCells(rows) {
-  const now = Date.now();
-  rows.forEach(r => {
-    const uid = `${r.homework_id}_${r.username}`;
-    const row = document.querySelector(`tr[data-uid="${uid}"]`);
-    if (!row) return;
-
-    const hw       = allHomework.find(h => h.id == r.homework_id);
-    const total    = r.total_questions || 1;
-    const answered = r.answered_count || 0;
-    const curQ     = (r.current_question || 0) + 1;
-    const pct      = Math.round(answered / total * 100);
-    const barColor = pct >= 80 ? 'linear-gradient(90deg,#10b981,#059669)'
-                   : pct >= 50 ? 'linear-gradient(90deg,#f59e0b,#d97706)'
-                   : 'linear-gradient(90deg,#6366f1,#8b5cf6)';
-    const elapsed  = r.elapsed_secs || 0;
-    const em = Math.floor(elapsed / 60), es = elapsed % 60;
-    const elapsedStr = `${em}:${String(es).padStart(2,'0')}`;
-    const timeLimit  = hw?.time_limit ? hw.time_limit * 60 : null;
-    const timeLimitStr = hw?.time_limit ? `/ ${hw.time_limit} phút` : '';
-    let timeColor = 'var(--text)';
-    if (timeLimit) {
-      const rem = timeLimit - elapsed;
-      if (rem < 120) timeColor = '#ef4444';
-      else if (rem < 300) timeColor = '#f59e0b';
-    }
-    const { actStr, actColor } = _liveActLabel(now, r.updated_at);
-
-    // Cập nhật từng ô mà không rebuild DOM
-    const cellQ = row.querySelector('[data-cell="curq"]');
-    if (cellQ) cellQ.innerHTML = `<span style="background:linear-gradient(135deg,#1e1b4b,#4338ca);color:#fff;border-radius:20px;padding:.25rem .8rem;font-size:.85rem;font-weight:900">Câu ${curQ}</span>`;
-
-    const cellP = row.querySelector('[data-cell="prog"]');
-    if (cellP) cellP.innerHTML = `
-      <div style="font-size:.75rem;font-weight:700;color:var(--muted);margin-bottom:.3rem">${answered}/${total} câu (${pct}%)</div>
-      <div class="prog-bar-wrap"><div class="prog-bar-fill" style="width:${pct}%;background:${barColor}"></div></div>`;
-
-    const cellF = row.querySelector('[data-cell="flagged"]');
-    if (cellF) cellF.innerHTML = _renderFlaggedCells(r.flagged_questions);
-
-    const tabV = r.tab_violations || 0;
-    const cellV = row.querySelector('[data-cell="tabv"]');
-    if (cellV) {
-      cellV.innerHTML = tabV > 0
-        ? `<span style="display:inline-flex;align-items:center;gap:.22rem;background:#fff7ed;color:#c2410c;border:1.5px solid #fdba74;border-radius:20px;padding:.2rem .6rem;font-size:.8rem;font-weight:800">⚠️ ${tabV}</span>`
-        : `<span style="color:var(--muted);font-size:.75rem">—</span>`;
-    }
-
-    const cellT = row.querySelector('[data-cell="time"]');
-    if (cellT) cellT.innerHTML = `
-      <span style="font-size:.88rem;font-weight:800;font-variant-numeric:tabular-nums;color:${timeColor}">${elapsedStr}</span>
-      ${timeLimitStr ? `<div style="font-size:.68rem;color:var(--muted)">${timeLimitStr}</div>` : ''}`;
-
-    const cellA = row.querySelector('[data-cell="act"]');
-    if (cellA) cellA.innerHTML = `<span style="font-size:.75rem;font-weight:700;color:${actColor}">${actStr}</span>`;
-  });
-}
-
-function _renderFlaggedCells(flaggedStr) {
-  const nums = (flaggedStr || '').split(',').map(n => parseInt(n)).filter(n => !isNaN(n) && n > 0);
-  if (!nums.length) return '<span style="color:var(--muted);font-size:.75rem">—</span>';
-  return nums.map(n =>
-    `<span style="display:inline-flex;align-items:center;gap:.18rem;background:#fef3c7;color:#92400e;border:1.5px solid #f59e0b;border-radius:8px;padding:.18rem .45rem;font-size:.73rem;font-weight:800;margin:.1rem">⚑ C${n}</span>`
-  ).join('');
-}
-
-function _liveActLabel(now, updatedAt) {
-  const secAgo = Math.round((now - new Date(updatedAt).getTime()) / 1000);
-  if (secAgo < 5)       return { actStr: '● Vừa xong',             actColor: '#10b981' };
-  if (secAgo < 15)      return { actStr: `● ${secAgo}s trước`,     actColor: '#10b981' };
-  if (secAgo < 60)      return { actStr: `● ${secAgo}s trước`,     actColor: '#f59e0b' };
-  return                       { actStr: `● ${Math.floor(secAgo/60)}p trước`, actColor: '#ef4444' };
-}
-
-// ─── Buộc nộp bài từ admin ───────────────────────────────
-async function adminForceSubmit(hwId, username, studentName) {
-  const ok = await showConfirm({
-    icon: '📤',
-    title: 'Buộc nộp bài',
-    msg: `Buộc nộp bài của "${studentName}"?\nHọc sinh sẽ bị nộp ngay lập tức, không thể tiếp tục làm bài và không thể làm lại dù xóa bài.`,
-    okText: 'Buộc nộp',
-    okColor: '#ef4444',
-    cancelText: 'Hủy',
-    accent: 'linear-gradient(90deg,#ef4444,#dc2626)',
-    iconBg: '#fee2e2',
-  });
-  if (!ok) return;
-  try {
-    await sb.from('exam_progress')
-      .update({ force_submit: true, force_stopped: true, updated_at: new Date().toISOString() })
-      .eq('homework_id', parseInt(hwId))
-      .eq('username', username);
-    showToast(`✅ Đã gửi lệnh buộc nộp cho ${studentName}`);
-  } catch(e) {
-    showToast('❌ Lỗi khi gửi lệnh buộc nộp', false);
-  }
-}
-
-// ─── Thông báo âm thanh khi HS mới bắt đầu ──────────────
-let _liveKnownIds = new Set();   // uid đã biết
-let _liveAlertEnabled = true;    // bật/tắt thông báo
-let _liveInitialized = false;    // đã khởi tạo tab live chưa
-
-function _playNewStudentSound() {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.setValueAtTime(1100, ctx.currentTime + 0.12);
-    gain.gain.setValueAtTime(0.22, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 0.5);
-  } catch(e) {}
-}
-
-function _checkNewStudents(rows) {
-  if (!_liveAlertEnabled) return;
-  rows.forEach(r => {
-    const uid = `${r.homework_id}_${r.username}`;
-    if (!_liveKnownIds.has(uid)) {
-      if (_liveKnownIds.size > 0) {
-        // Có học sinh mới (không phải lần load đầu)
-        const hw = allHomework.find(h => h.id == r.homework_id);
-        const hwTitle = hw ? hw.title : `Bài #${r.homework_id}`;
-        // Hiện cả 2: popup góc phải + notif nhỏ trong live panel
-        showRealtimeNotify(
-          '✏️ Học sinh bắt đầu làm bài',
-          `<b>${r.student_name || r.username}</b> vừa vào làm<br/>📝 ${hwTitle}`,
-          'start'
-        );
-        _showLiveNotif(`🟢 ${r.student_name || r.username} bắt đầu: ${hwTitle}`);
-        // Browser notification khi tab ở nền
-        _browserNotify(
-          '✏️ Học sinh bắt đầu làm bài',
-          `${r.student_name || r.username} vừa vào làm — ${hwTitle}`
-        );
-      }
-      _liveKnownIds.add(uid);
-    }
-    // Kiểm tra tăng vi phạm tab
-    _checkTabViolationAlert(r);
-  });
-  // Xóa uid không còn active
-  const activeUids = new Set(rows.map(r => `${r.homework_id}_${r.username}`));
-  for (const uid of [..._liveKnownIds]) {
-    if (!activeUids.has(uid)) _liveKnownIds.delete(uid);
-  }
-}
-
-let _lastTabViolations = {};  // uid → count
-function _checkTabViolationAlert(r) {
-  const uid = `${r.homework_id}_${r.username}`;
-  const prev = _lastTabViolations[uid] || 0;
-  const cur  = r.tab_violations || 0;
-  if (cur > prev) {
-    _lastTabViolations[uid] = cur;
-    if (prev > 0 || cur > 0) {
-      const hw = allHomework.find(h => h.id == r.homework_id);
-      const hwTitle = hw ? hw.title : `Bài #${r.homework_id}`;
-      showRealtimeNotify(
-        `⚠️ Vi phạm chuyển tab lần ${cur}`,
-        `<b>${r.student_name || r.username}</b><br/>📝 ${hwTitle}`,
-        'warning'
-      );
-      _showLiveNotif(`⚠️ ${r.student_name || r.username} vi phạm tab lần ${cur}`, 'warn');
-      _browserNotify(
-        `⚠️ Vi phạm tab lần ${cur}`,
-        `${r.student_name || r.username} — ${hwTitle}`
-      );
-    }
-  }
-}
-
-let _liveNotifTimeout = null;
-function _showLiveNotif(msg, type = 'info') {
-  let el = document.getElementById('_liveNotifBar');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = '_liveNotifBar';
-    el.style.cssText = 'position:fixed;top:1rem;right:1rem;z-index:99999;display:flex;flex-direction:column;gap:.4rem;max-width:360px;pointer-events:none';
-    document.body.appendChild(el);
-  }
-  const item = document.createElement('div');
-  const bg = type === 'warn' ? '#fff7ed' : '#f0fdf4';
-  const border = type === 'warn' ? '#fdba74' : '#86efac';
-  const color  = type === 'warn' ? '#c2410c' : '#065f46';
-  item.style.cssText = `background:${bg};border:1.5px solid ${border};color:${color};border-radius:12px;padding:.65rem 1rem;font-size:.83rem;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,.12);pointer-events:auto;animation:liveNotifIn .3s ease`;
-  item.textContent = msg;
-  if (!document.getElementById('_liveNotifStyle')) {
-    const s = document.createElement('style');
-    s.id = '_liveNotifStyle';
-    s.textContent = `@keyframes liveNotifIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}`;
-    document.head.appendChild(s);
-  }
-  el.appendChild(item);
-  setTimeout(() => { item.style.opacity='0'; item.style.transition='opacity .4s'; setTimeout(() => item.remove(), 400); }, 4000);
-}
-
-function _toggleLiveAlert(btn) {
-  _liveAlertEnabled = !_liveAlertEnabled;
-  if (btn) {
-    btn.textContent = `🔔 Thông báo: ${_liveAlertEnabled ? 'BẬT' : 'TẮT'}`;
-    btn.style.background    = _liveAlertEnabled ? '#d1fae5' : '#f1f5f9';
-    btn.style.borderColor   = _liveAlertEnabled ? '#10b981' : '#cbd5e1';
-    btn.style.color         = _liveAlertEnabled ? '#065f46' : '#64748b';
-  }
-}
-
-// ─── Thống kê % lớp theo từng bài ────────────────────────
-let _liveStudentsCache = null;
-let _liveStudentsCacheAt = 0;
-
-async function _renderLiveStats(activeRows) {
-  const statEl = document.getElementById('liveStatsPanel');
-  if (!statEl) return;
-
-  const hwId = window._liveHwId || 'all';
-  const cls  = window._liveCls  || 'all';
-
-  // Lấy danh sách bài hoạt động
-  const targetHws = hwId !== 'all'
-    ? allHomework.filter(h => !h.is_draft && String(h.id) === hwId)
-    : allHomework.filter(h => !h.is_draft);
-
-  if (!targetHws.length) { statEl.innerHTML = ''; return; }
-
-  // Fetch tất cả HS — cache 30s để tránh gọi liên tục
-  const now30 = Date.now();
-  if (!_liveStudentsCache || now30 - _liveStudentsCacheAt > 30000) {
-    try {
-      const { data } = await sb.from('students').select('username,class_name,active').neq('active', false).limit(2000);
-      _liveStudentsCache   = data || [];
-      _liveStudentsCacheAt = now30;
-    } catch(e) { return; }
-  }
-  const students = _liveStudentsCache;
-
-  let html = '';
-  for (const hw of targetHws.slice(0, hwId !== 'all' ? 1 : 5)) {
-    // Lọc HS theo lớp & bài
-    let hwStudents = students;
-    if (hw.class_name) {
-      const hwClasses = hw.class_name.split(',').map(c=>c.trim());
-      hwStudents = students.filter(s => {
-        const sc = (s.class_name||'').split(',').map(c=>c.trim());
-        return sc.some(c => hwClasses.includes(c));
-      });
-    }
-    if (cls !== 'all') {
-      hwStudents = hwStudents.filter(s => (s.class_name||'').split(',').map(c=>c.trim()).includes(cls));
-    }
-    const total = hwStudents.length;
-    if (!total) continue;
-
-    const submittedUsernames = new Set(
-      allSubmissions.filter(s => s.homework_id === hw.id).map(s => s.username)
-    );
-    const activeUsernames = new Set(
-      activeRows.filter(r => r.homework_id == hw.id).map(r => r.username)
-    );
-
-    const doneCnt    = hwStudents.filter(s => submittedUsernames.has(s.username)).length;
-    const doingCnt   = hwStudents.filter(s => activeUsernames.has(s.username) && !submittedUsernames.has(s.username)).length;
-    const notDoneCnt = total - doneCnt - doingCnt;
-
-    const donePct  = Math.round(doneCnt / total * 100);
-    const doingPct = Math.round(doingCnt / total * 100);
-    const notPct   = 100 - donePct - doingPct;
-
-    html += `
-      <div style="background:var(--card);border:1.5px solid var(--border);border-radius:12px;padding:.85rem 1rem;margin-bottom:.6rem">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.55rem;gap:.5rem;flex-wrap:wrap">
-          <div style="font-weight:800;font-size:.87rem;color:var(--text);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(hw.title)}</div>
-          <div style="display:flex;gap:.5rem;flex-shrink:0;flex-wrap:wrap">
-            <span style="display:inline-flex;align-items:center;gap:.25rem;background:#d1fae5;color:#065f46;border-radius:20px;padding:.18rem .6rem;font-size:.75rem;font-weight:800">✅ Đã nộp: ${doneCnt}/${total} (${donePct}%)</span>
-            <span style="display:inline-flex;align-items:center;gap:.25rem;background:#ede9fe;color:#5b21b6;border-radius:20px;padding:.18rem .6rem;font-size:.75rem;font-weight:800">🔴 Đang làm: ${doingCnt} (${doingPct}%)</span>
-            <span style="display:inline-flex;align-items:center;gap:.25rem;background:#f1f5f9;color:#64748b;border-radius:20px;padding:.18rem .6rem;font-size:.75rem;font-weight:800">⬜ Chưa làm: ${notDoneCnt} (${notPct}%)</span>
-          </div>
-        </div>
-        <!-- Progress bar 3 màu -->
-        <div style="height:8px;border-radius:20px;overflow:hidden;background:#f1f5f9;display:flex">
-          ${donePct > 0 ? `<div style="width:${donePct}%;background:#10b981;border-radius:20px 0 0 20px;transition:width .6s"></div>` : ''}
-          ${doingPct > 0 ? `<div style="width:${doingPct}%;background:#8b5cf6;transition:width .6s"></div>` : ''}
-          ${notPct > 0 ? `<div style="flex:1;background:#e2e8f0;border-radius:${donePct+doingPct===0?'20px':'0 20px 20px 0'}"></div>` : ''}
-        </div>
-      </div>`;
-  }
-
-  statEl.innerHTML = html || '';
 }
 
 // ═══════════════════════════════════════════
@@ -4434,10 +3866,10 @@ function renderQuestionList() {
   // Đánh số câu hỏi thật (bỏ qua section và đề bài chung)
   let qNum = 0;
   el.innerHTML = editorQuestions.map((q,idx) => {
-    if (q.type === 'section') return buildSectionEditor(q, idx);
-    if (q.type === 'shared_content') return buildSharedContentEditor(q, idx);
+    if (q.type === 'section') return buildInsertBar(idx) + buildSectionEditor(q, idx);
+    if (q.type === 'shared_content') return buildInsertBar(idx) + buildSharedContentEditor(q, idx);
     qNum++;
-    return buildQEditor(q, idx, qNum);
+    return buildInsertBar(idx) + buildQEditor(q, idx, qNum);
   }).join('') + buildAddBar();
   setTimeout(() => {
     el.querySelectorAll('.lip').forEach(lip => {
@@ -4445,6 +3877,50 @@ function renderQuestionList() {
     });
     renderLatexAll(el);
   }, 150);
+}
+
+// Thanh chèn câu hỏi giữa 2 câu
+function buildInsertBar(afterIdx) {
+  return `<div class="insert-q-wrap">
+    <div class="insert-q-btn">
+      <span class="insert-label">✦ Chèn vào đây</span>
+      <button onclick="insertQuestion('multiple_choice',${afterIdx})" style="border-color:#3b82f6;color:#1d4ed8;background:#eff6ff">🔵 Trắc nghiệm</button>
+      <button onclick="insertQuestion('true_false',${afterIdx})" style="border-color:#10b981;color:#065f46;background:#f0fdf4">✅ Đúng/Sai</button>
+      <button onclick="insertQuestion('matching',${afterIdx})" style="border-color:#f59e0b;color:#92400e;background:#fffbeb">🔗 Ghép hợp</button>
+      <button onclick="insertQuestion('short_answer',${afterIdx})" style="border-color:#8b5cf6;color:#5b21b6;background:#faf5ff">✏️ Trả lời ngắn</button>
+      <div style="width:1px;height:16px;background:var(--border);flex-shrink:0;margin:0 .1rem"></div>
+      <button onclick="insertQuestion('section',${afterIdx})" style="border-color:#64748b;color:#334155;background:#f8fafc">📑 Mục</button>
+      <button onclick="insertQuestion('shared_content',${afterIdx})" style="border-color:#6366f1;color:#4338ca;background:#eef2ff">📄 Đề chung</button>
+    </div>
+  </div>`;
+}
+
+// Chèn câu hỏi mới vào vị trí afterIdx
+function insertQuestion(type, afterIdx) {
+  const defaultData = {
+    multiple_choice: { options:['','','',''], correct:0, solution:'' },
+    true_false:      { statements:[{text:'',answer:true},{text:'',answer:true},{text:'',answer:true},{text:'',answer:true}], solution:'' },
+    matching:        { left:['','','',''], right:['','','','','',''], correct_pairs:[[0,0],[1,1],[2,2],[3,3]], solution:'' },
+    short_answer:    { sample_answer:'', solution:'' },
+    section:         { description:'' },
+    shared_content:  { content:'' }
+  };
+  const points = (type === 'section' || type === 'shared_content') ? 0 : 1;
+  const newQ = { _id:++qCounter, type, text:'', image_url:'', data:JSON.parse(JSON.stringify(defaultData[type])), points };
+  editorQuestions.splice(afterIdx, 0, newQ);
+  renderQuestionList();
+  updateScorePreview();
+  setTimeout(() => {
+    const card = document.getElementById('qcard_' + newQ._id);
+    if (!card) return;
+    const body = document.querySelector('#modalHW .hw-modal-body');
+    if (body) {
+      const top = card.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 80;
+      body.scrollTo({ top, behavior:'smooth' });
+    } else {
+      card.scrollIntoView({ behavior:'smooth', block:'center' });
+    }
+  }, 120);
 }
 
 // Section editor — có tiêu đề + nội dung mô tả + nút thêm câu hỏi vào phần
@@ -6033,9 +5509,6 @@ async function _startLiveBanner(hwId, hw) {
       const peerCount  = activeList.length;
       const myClass    = (currentUser.class_name || '').split(',').map(c => c.trim()).filter(Boolean);
 
-      // Kiểm tra admin có đang xem tab live không (có row của mình trong exam_progress)
-      const amWatched = (data || []).some(r => r.username === currentUser.username);
-
       if (!banner.parentNode) return; // banner bị remove
 
       banner.innerHTML =
@@ -7312,6 +6785,11 @@ async function openResult(hwId, attemptNum=null) {
 async function viewStudentResult(subId) {
   const sub=allSubmissions.find(s=>s.id===subId);
   if(!sub)return;
+  // Fetch answers nếu chưa có (không load trong allSubmissions để giảm payload)
+  if (!sub.answers) {
+    const { data } = await sb.from('homework_submissions').select('answers').eq('id', subId).single();
+    sub.answers = data?.answers || {};
+  }
   const hw=allHomework.find(h=>h.id===sub.homework_id);
   const qs=await loadQuestions(sub.homework_id);
 
@@ -7430,6 +6908,11 @@ async function viewStudentResult(subId) {
 async function openGrade(subId, studentName) {
   const sub = allSubmissions.find(s=>s.id===subId);
   if (!sub) return;
+  // Fetch answers nếu chưa có
+  if (!sub.answers) {
+    const { data } = await sb.from('homework_submissions').select('answers').eq('id', subId).single();
+    sub.answers = data?.answers || {};
+  }
   const hw  = allHomework.find(h=>h.id===sub.homework_id);
   const qs  = await loadQuestions(sub.homework_id);
   const answers = sub.answers||{};
@@ -8461,16 +7944,6 @@ function initRealtime() {
       }
     })
 
-    // ── Bảng exam_progress: theo dõi học sinh đang làm bài ──
-    .on('postgres_changes', {
-      event: '*', schema: 'public', table: 'exam_progress'
-    }, async (payload) => {
-      if (currentUser.role !== 'admin') return;
-      if (adminTab !== 'live') return;
-      // Cập nhật bảng live ngay khi có thay đổi (silent = true)
-      await _renderLiveTable(true);
-    })
-
     // ── Bảng homework_submissions: HS nộp bài / GV chấm ─────
     .on('postgres_changes', {
       event: '*', schema: 'public', table: 'homework_submissions'
@@ -8565,7 +8038,6 @@ function _startFallbackPolling() {
         if      (adminTab === 'list')        renderAdminList();
         else if (adminTab === 'submissions') renderAdminSubmissions();
         else if (adminTab === 'notdone')     renderAdminNotDone();
-        else if (adminTab === 'live')        await _renderLiveTable(true);
       } else {
         // Học sinh: reload danh sách bài
         const mainEl = document.querySelector('.dash-main') || document.documentElement;
