@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover"/>
+<meta name="theme-color" content="#0f172a"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<title>Lịch Học — DHDT LMS</title>
+<link rel="icon" type="image/png" href="icons/icon-192.png"/>
+<script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#070d1a;
+  --bg2:#0d1526;
+  --bg3:#141f35;
+  --bg4:#1a2740;
+  --border:rgba(255,255,255,.08);
+  --border2:rgba(255,255,255,.04);
+  --text:#e8edf5;
+  --text2:#8b9ab5;
+  --text3:#4f607a;
+  --accent:#4f8fff;
+  --accent2:#2563eb;
+  --accent-glow:rgba(79,143,255,.3);
+  --green:#22c55e;
+  --green-glow:rgba(34,197,94,.3);
+  --yellow:#fbbf24;
+  --purple:#a78bfa;
+  --purple2:#7c3aed;
+  --cyan:#38bdf8;
+  --card:rgba(255,255,255,.04);
+  --card2:rgba(255,255,255,.07);
+  --card-hover:rgba(255,255,255,.08);
+  --font:'Inter',system-ui,-apple-system,sans-serif;
+  --r:16px;
+  --safe-b:env(safe-area-inset-bottom,0px);
+  color-scheme:dark;
+}
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+html{scrollbar-width:thin;scrollbar-color:var(--bg4) var(--bg);overflow-x:hidden}
+html::-webkit-scrollbar{width:4px}
+html::-webkit-scrollbar-track{background:var(--bg)}
+html::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:4px}
+
+body{
+  font-family:var(--font);
+  background:var(--bg);
+  color:var(--text);
+  min-height:100dvh;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse 80% 60% at 110% -10%,rgba(79,143,255,.12),transparent 60%),
+    radial-gradient(ellipse 60% 50% at -10% 110%,rgba(124,58,237,.1),transparent 60%),
+    radial-gradient(ellipse 50% 40% at 50% 50%,rgba(79,143,255,.03),transparent);
+}
+
+/* ── TOPBAR ── */
+.topbar{
+  position:sticky;top:0;z-index:200;
+  background:rgba(7,13,26,.9);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);
+  padding:0 1.5rem;
+  display:flex;align-items:center;gap:.75rem;
+  height:56px;
+}
+.brand{
+  font-weight:800;font-size:1rem;white-space:nowrap;flex-shrink:0;
+  background:linear-gradient(135deg,#fff,var(--accent));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+}
+.tag{
+  font-size:.65rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  background:rgba(79,143,255,.15);border:1px solid rgba(79,143,255,.3);
+  color:#93c5fd;padding:.2rem .65rem;border-radius:999px;flex-shrink:0;
+}
+.topbar-right{display:flex;align-items:center;gap:.5rem;margin-left:auto;flex-shrink:0}
+.btn-back-top{
+  display:inline-flex;align-items:center;gap:.3rem;
+  padding:.4rem .85rem;border-radius:10px;font-size:.78rem;font-weight:600;
+  background:var(--card2);border:1px solid var(--border);
+  color:var(--text2);text-decoration:none;transition:all .15s;
+}
+.btn-back-top:hover{background:var(--card-hover);color:var(--text)}
+.av{
+  width:30px;height:30px;border-radius:50%;
+  background:linear-gradient(135deg,var(--accent),var(--purple2));
+  color:#fff;display:flex;align-items:center;justify-content:center;
+  font-size:.72rem;font-weight:800;flex-shrink:0;
+}
+
+/* ── MOBILE HEADER ── */
+.mob-header{
+  display:none;position:sticky;top:0;z-index:200;
+  background:rgba(7,13,26,.95);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+  border-bottom:1px solid var(--border);
+  padding:.65rem 1rem;
+  padding-top:calc(.65rem + env(safe-area-inset-top,0px));
+  align-items:center;justify-content:space-between;gap:.5rem;
+  min-height:54px;
+}
+.mob-title{font-weight:800;font-size:1.02rem;letter-spacing:-.01em}
+.mob-right{display:flex;align-items:center;gap:.45rem}
+.mob-av{
+  width:34px;height:34px;border-radius:50%;
+  background:linear-gradient(135deg,var(--accent),var(--purple2));
+  color:#fff;display:flex;align-items:center;justify-content:center;
+  font-size:.8rem;font-weight:800;flex-shrink:0;
+  box-shadow:0 2px 12px var(--accent-glow);
+}
+.mob-back{
+  display:inline-flex;align-items:center;padding:.35rem .65rem;
+  border-radius:9px;font-size:.76rem;font-weight:600;
+  background:var(--card2);border:1px solid var(--border);
+  color:var(--text2);text-decoration:none;
+}
+
+/* ── MAIN CONTENT ── */
+.main{
+  position:relative;z-index:1;
+  padding:1.5rem;
+  max-width:720px;margin:0 auto;width:100%;
+}
+
+/* ── PAGE HEADER ── */
+.page-title{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem;
+  margin-bottom:1.25rem;
+}
+.page-title h1{font-size:1.1rem;font-weight:800;letter-spacing:-.01em}
+
+/* ── WEEK NAV ── */
+.week-nav{
+  display:flex;align-items:center;gap:.5rem;
+}
+.week-nav-btn{
+  width:34px;height:34px;border-radius:9px;
+  background:var(--card);border:1px solid var(--border);
+  color:var(--text2);font-size:1rem;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:all .15s;
+}
+.week-nav-btn:hover{background:var(--card-hover);color:var(--text)}
+.week-label{
+  font-size:.84rem;font-weight:700;color:var(--text);
+  min-width:130px;text-align:center;
+}
+.btn-today{
+  padding:.3rem .75rem;border-radius:9px;
+  background:rgba(79,143,255,.12);border:1px solid rgba(79,143,255,.25);
+  color:#60a5fa;font-size:.78rem;font-weight:700;cursor:pointer;
+  transition:all .15s;
+}
+.btn-today:hover{background:rgba(79,143,255,.2)}
+
+/* ── CALENDAR STRIP ── */
+.cal-strip{
+  display:grid;grid-template-columns:repeat(7,1fr);gap:.35rem;
+  margin-bottom:1.1rem;
+}
+.cal-day{
+  display:flex;flex-direction:column;align-items:center;gap:.25rem;
+  padding:.5rem .2rem .4rem;border-radius:12px;
+  border:1.5px solid transparent;
+  cursor:pointer;transition:all .18s;
+  background:var(--bg3);
+}
+.cal-day:hover{background:var(--card-hover)}
+.cal-day.today{border-color:rgba(79,143,255,.35);background:rgba(79,143,255,.08)}
+.cal-day.selected{
+  border-color:var(--accent);
+  background:rgba(79,143,255,.15);
+}
+.cal-day.selected .cal-dn{color:var(--accent)}
+.cal-dow{font-size:.62rem;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.04em}
+.cal-dn{font-size:.92rem;font-weight:800;color:var(--text);line-height:1}
+.cal-day.today .cal-dn{color:var(--accent)}
+.cal-dot{width:5px;height:5px;border-radius:50%;background:var(--accent);opacity:0;transition:opacity .15s}
+.cal-day.has-sessions .cal-dot{opacity:1}
+
+/* ── DAY LABEL ── */
+.day-label{
+  font-size:.73rem;font-weight:800;color:var(--text3);
+  letter-spacing:.05em;text-transform:uppercase;
+  margin-bottom:.7rem;
+  display:flex;align-items:center;gap:.5rem;
+}
+.day-label::after{content:'';flex:1;height:1px;background:var(--border2)}
+
+/* ── SESSION CARD ── */
+.sess-card{
+  position:relative;overflow:hidden;
+  background:var(--bg3);
+  border:1px solid var(--border);
+  border-radius:20px;padding:1.1rem;margin-bottom:.8rem;
+  transition:border-color .2s,box-shadow .2s;
+}
+.sess-card::before{
+  content:'';position:absolute;inset:0;border-radius:20px;
+  background:linear-gradient(135deg,rgba(255,255,255,.025),transparent 60%);
+  pointer-events:none;
+}
+.sess-card.open{
+  border-color:rgba(34,197,94,.35);
+  background:linear-gradient(135deg,rgba(34,197,94,.06),var(--bg3));
+  box-shadow:0 0 0 1px rgba(34,197,94,.1),0 6px 24px rgba(34,197,94,.08);
+}
+.sess-card.closed{
+  border-color:rgba(255,255,255,.05);
+  opacity:.7;
+}
+.sess-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem;margin-bottom:.6rem}
+.sess-title{font-size:.96rem;font-weight:800;letter-spacing:-.01em;line-height:1.3}
+.sess-badges{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.35rem}
+
+/* ── BADGE ── */
+.badge{
+  display:inline-flex;align-items:center;gap:.3rem;
+  padding:.22rem .7rem;border-radius:999px;
+  font-size:.7rem;font-weight:700;white-space:nowrap;letter-spacing:.01em;
+}
+.badge-open{background:rgba(34,197,94,.12);color:#86efac;border:1px solid rgba(34,197,94,.2)}
+.badge-closed{background:rgba(255,255,255,.06);color:var(--text3);border:1px solid var(--border)}
+.badge-scheduled{background:rgba(79,143,255,.12);color:#93c5fd;border:1px solid rgba(79,143,255,.2)}
+
+/* ── LIVE DOT ── */
+.live-dot{
+  display:inline-block;width:7px;height:7px;border-radius:50%;
+  background:var(--green);position:relative;flex-shrink:0;
+}
+.live-dot::after{
+  content:'';position:absolute;inset:-3px;border-radius:50%;
+  background:rgba(34,197,94,.3);animation:pulse 1.5s ease-in-out infinite;
+}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(1.5)}}
+
+/* ── SESSION META ── */
+.sess-meta{
+  display:flex;flex-wrap:wrap;gap:.5rem .9rem;
+  font-size:.8rem;color:var(--text2);margin-top:.45rem;
+}
+.sess-meta span{display:inline-flex;align-items:center;gap:.3rem}
+
+/* ── LIVE LINK BUTTON ── */
+.btn-live{
+  display:flex;align-items:center;justify-content:center;gap:.5rem;
+  width:100%;padding:.8rem;border-radius:13px;margin-top:.7rem;
+  font-size:.9rem;font-weight:800;text-decoration:none;
+  transition:opacity .15s;
+}
+.btn-live:hover{opacity:.85}
+
+/* ── EMPTY STATE ── */
+.empty{
+  text-align:center;padding:3rem 1rem;color:var(--text3);
+}
+.empty span{font-size:2.8rem;display:block;margin-bottom:.75rem;filter:grayscale(.3)}
+
+/* ── LOADING ── */
+.spinner{
+  display:flex;align-items:center;justify-content:center;gap:.6rem;
+  padding:2.5rem 1rem;color:var(--text3);font-size:.9rem;
+}
+.spin{
+  width:20px;height:20px;border:2px solid rgba(255,255,255,.1);
+  border-top-color:var(--accent);border-radius:50%;
+  animation:spin .65s linear infinite;flex-shrink:0;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── TOAST ── */
+.toast-wrap{
+  position:fixed;bottom:1.5rem;right:.9rem;z-index:9999;
+  display:flex;flex-direction:column;gap:.5rem;align-items:flex-end;
+}
+.toast{
+  padding:.7rem 1.1rem;border-radius:14px;
+  background:rgba(20,31,53,.95);border:1px solid rgba(255,255,255,.1);
+  backdrop-filter:blur(12px);
+  font-size:.84rem;font-weight:600;color:var(--text);
+  box-shadow:0 8px 32px rgba(0,0,0,.4);
+  animation:tIn .3s cubic-bezier(.22,1,.36,1) both;
+  display:flex;align-items:center;gap:.5rem;max-width:290px;
+}
+@keyframes tIn{from{opacity:0;transform:translateX(24px) scale(.95)}to{opacity:1;transform:none}}
+
+/* ── WEEK SUMMARY WIDGET ── */
+.week-widget{
+  background:rgba(79,143,255,.07);border:1px solid rgba(79,143,255,.2);
+  border-radius:16px;padding:.85rem 1rem;margin-bottom:1.1rem;
+  display:flex;align-items:center;justify-content:space-between;gap:.75rem;
+}
+
+/* ── RESPONSIVE ── */
+@media(min-width:600px){
+  .topbar{display:flex}
+  .mob-header{display:none!important}
+}
+@media(max-width:599px){
+  .topbar{display:none}
+  .mob-header{display:flex}
+  .main{padding:.9rem}
+  .page-title{flex-direction:column;align-items:flex-start;gap:.6rem}
+  .cal-dow{font-size:.58rem}
+  .cal-dn{font-size:.86rem}
+  .sess-card{padding:1rem}
+}
+</style>
+</head>
+<body>
+
+<!-- DESKTOP TOPBAR -->
+<div class="topbar">
+  <span class="brand">DHDT LMS</span>
+  <span class="tag">Lịch học</span>
+  <div class="topbar-right">
+    <a href="student.html" class="btn-back-top">← Học sinh</a>
+    <div class="av" id="userAv">H</div>
+    <span id="userName" style="font-size:.82rem;color:var(--text2)">Học sinh</span>
+  </div>
+</div>
+
+<!-- MOBILE HEADER -->
+<div class="mob-header">
+  <div class="mob-title">📆 Lịch học</div>
+  <div class="mob-right">
+    <a href="student.html" class="mob-back">← HS</a>
+    <div class="mob-av" id="mobAv">H</div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast-wrap" id="toastWrap"></div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- Week summary -->
+  <div id="weekWidget" style="display:none" class="week-widget">
+    <div style="display:flex;align-items:center;gap:.6rem">
+      <span style="font-size:1.4rem">📅</span>
+      <div>
+        <div style="font-size:.73rem;color:var(--text3);font-weight:600;letter-spacing:.02em">TUẦN NÀY</div>
+        <div style="font-weight:800;font-size:.92rem;margin-top:.1rem" id="weekWidgetText">—</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:.3rem;flex-wrap:wrap;max-width:130px;justify-content:flex-end" id="weekWidgetDots"></div>
+  </div>
+
+  <!-- Page title + week nav -->
+  <div class="page-title">
+    <h1>📆 Lịch học sắp tới</h1>
+    <div class="week-nav">
+      <button class="week-nav-btn" onclick="prevWeek()" title="Tuần trước">‹</button>
+      <span class="week-label" id="weekLabel">—</span>
+      <button class="week-nav-btn" onclick="nextWeek()" title="Tuần sau">›</button>
+      <button class="btn-today" onclick="goToday()">Hôm nay</button>
+    </div>
+  </div>
+
+  <!-- Calendar strip -->
+  <div class="cal-strip" id="calStrip"></div>
+
+  <!-- Day label + session list -->
+  <div class="day-label" id="dayLabel"></div>
+  <div id="sessList"><div class="spinner"><div class="spin"></div>Đang tải...</div></div>
+
+</div>
+
+<script>
+// ── Auth ──────────────────────────────────────────────────────
+const _u = sessionStorage.getItem('dh_user') || localStorage.getItem('dh_user');
+const _n = sessionStorage.getItem('dh_name') || localStorage.getItem('dh_name') || _u;
+const _r = sessionStorage.getItem('dh_role') || localStorage.getItem('dh_role');
+if (!_u) location.href = 'login.html';
+
+if (_u && !sessionStorage.getItem('dh_user')) {
+  sessionStorage.setItem('dh_user', _u);
+  sessionStorage.setItem('dh_name', _n || _u);
+  sessionStorage.setItem('dh_role', _r || 'student');
+}
+
+const db = DH_CFG.createDb();
+
+const initChar = (_n || 'H')[0].toUpperCase();
+document.getElementById('userAv').textContent = initChar;
+document.getElementById('mobAv').textContent  = initChar;
+document.getElementById('userName').textContent = _n || 'Học sinh';
+
+// ── Helpers ──────────────────────────────────────────────────
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function todayStr(){
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function addDays(dateStr, n){
+  const d = new Date(dateStr + 'T00:00:00');
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+// Trả về ngày thứ 2 (Monday) của tuần chứa dateStr
+function getMondayOfWeek(dateStr){
+  const d = new Date(dateStr + 'T00:00:00');
+  const dow = d.getDay(); // 0=CN
+  const diff = dow === 0 ? -6 : 1 - dow;
+  d.setDate(d.getDate() + diff);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function fmtShortDate(dateStr){
+  const [,m,d] = dateStr.split('-');
+  return `${d}/${m}`;
+}
+
+function fmtLongDate(dateStr){
+  const d = new Date(dateStr + 'T00:00:00');
+  return d.toLocaleDateString('vi-VN', {weekday:'long', day:'numeric', month:'numeric', year:'numeric'});
+}
+
+// schedule_slots dùng day_of_week: 2=T2 ... 7=T7, 8=CN
+// JS getDay(): 0=CN, 1=T2 ... 6=T7
+// Chuyển JS dow → slot dow: CN(0)→8, T2(1)→2 ... T7(6)→7
+function jsToSlotDow(jsDow){ return jsDow === 0 ? 8 : jsDow + 1; }
+
+// Chuyển slot (week_start + day_of_week) → YYYY-MM-DD
+// week_start là thứ 2 (slot dow=2 → offset 0, dow=3 → offset 1 ... dow=8(CN) → offset 6)
+function slotToDateStr(weekStart, dow){
+  return addDays(weekStart, dow - 2);
+}
+
+// ── State ────────────────────────────────────────────────────
+let _myClasses = [];
+let _weekOffset = 0;
+let _selectedDate = todayStr();
+let _weekSessions = []; // đã gắn thêm trường session_date
+
+const DOW_SHORT = ['CN','T2','T3','T4','T5','T6','T7'];
+
+// ── Toast ────────────────────────────────────────────────────
+function toast(msg){
+  const wrap = document.getElementById('toastWrap');
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  wrap.appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+// ── Load my classes ───────────────────────────────────────────
+async function loadMyClasses(){
+  if(_myClasses.length) return;
+  const { data: st } = await db.from('students')
+    .select('id,class_name')
+    .eq('username', _u).single();
+  const base = (st?.class_name||'').split(',').map(c=>c.trim()).filter(Boolean);
+  if(st?.id){
+    const { data: sc } = await db.from('student_classes').select('class_name').eq('student_id', st.id);
+    const extra = (sc||[]).flatMap(r=>r.class_name.split(',').map(c=>c.trim())).filter(Boolean);
+    _myClasses = [...new Set([...base, ...extra])];
+  } else {
+    _myClasses = base;
+  }
+}
+
+// Lọc slot theo lớp: class_name null = tất cả lớp; nếu có giá trị thì học sinh phải thuộc lớp đó
+function filterForMyClasses(slots){
+  if(!_myClasses.length) return [];
+  return slots.filter(s =>
+    !s.class_name || // null/empty = tất cả lớp
+    s.class_name.split(',').map(c=>c.trim()).some(c => _myClasses.includes(c))
+  );
+}
+
+// ── Render session card ───────────────────────────────────────
+const SESSION_LABEL = { 'sáng':'☀️ Buổi sáng', 'chiều':'🌤 Buổi chiều', 'tối':'🌙 Buổi tối' };
+
+function renderSessCard(s){
+  const today = todayStr();
+  const isPast = s.session_date < today;
+
+  const sessionBadge = s.session
+    ? `<span class="badge badge-scheduled">${SESSION_LABEL[s.session] || s.session}</span>`
+    : '';
+
+  const timeStr = s.start_time
+    ? (s.end_time ? `${s.start_time.slice(0,5)} – ${s.end_time.slice(0,5)}` : s.start_time.slice(0,5))
+    : '';
+
+  const notesHtml = s.notes
+    ? `<div style="margin-top:.5rem;font-size:.8rem;color:var(--text2);line-height:1.6;
+        background:rgba(255,255,255,.03);border-left:2px solid rgba(255,255,255,.1);
+        border-radius:0 8px 8px 0;padding:.4rem .75rem">${esc(s.notes)}</div>`
+    : '';
+
+  const classBadge = s.class_name
+    ? `<span style="display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;font-weight:800;
+        color:#fff;background:linear-gradient(135deg,var(--accent),var(--purple2));
+        padding:.25rem .75rem;border-radius:999px;letter-spacing:.01em">${esc(s.class_name)}</span>`
+    : `<span style="display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;font-weight:700;
+        color:var(--text2);background:var(--bg4);border:1px solid var(--border);
+        padding:.25rem .75rem;border-radius:999px">Tất cả lớp</span>`;
+
+  return `<div class="sess-card${isPast?' closed':''}">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem;margin-bottom:.5rem">
+      <div style="flex:1;min-width:0">
+        <div style="margin-bottom:.45rem">${classBadge}</div>
+        <div class="sess-title">${esc(s.subject||'Buổi học')}</div>
+      </div>
+    </div>
+    <div class="sess-badges" style="margin-bottom:.4rem">${sessionBadge}</div>
+    <div class="sess-meta">
+      ${timeStr ? `<span>🕐 ${esc(timeStr)}</span>` : ''}
+    </div>
+    ${notesHtml}
+  </div>`;
+}
+
+// ── Calendar strip ─────────────────────────────────────────────
+function getWeekDates(){
+  const monday = getMondayOfWeek(addDays(todayStr(), _weekOffset * 7));
+  return Array.from({length:7}, (_,i) => addDays(monday, i));
+}
+
+function renderStrip(weekDates, sessCountByDate){
+  const strip = document.getElementById('calStrip');
+  const today = todayStr();
+  strip.innerHTML = weekDates.map(d => {
+    const dow = new Date(d + 'T00:00:00').getDay();
+    const dn  = d.split('-')[2];
+    const isToday = d === today;
+    const isSel  = d === _selectedDate;
+    const hasSess = (sessCountByDate[d]||0) > 0;
+    return `<div class="cal-day${isToday?' today':''}${isSel?' selected':''}${hasSess?' has-sessions':''}"
+      onclick="selectDate('${d}')">
+      <span class="cal-dow">${DOW_SHORT[dow]}</span>
+      <span class="cal-dn">${Number(dn)}</span>
+      <span class="cal-dot"></span>
+    </div>`;
+  }).join('');
+}
+
+function updateWeekLabel(weekDates){
+  const from = fmtShortDate(weekDates[0]);
+  const to   = fmtShortDate(weekDates[6]);
+  const year = weekDates[0].split('-')[0];
+  document.getElementById('weekLabel').textContent = `${from} – ${to}/${year}`;
+}
+
+// ── Load & render schedule ────────────────────────────────────
+async function loadSchedule(){
+  document.getElementById('sessList').innerHTML =
+    '<div class="spinner"><div class="spin"></div>Đang tải...</div>';
+
+  await loadMyClasses();
+
+  const weekDates = getWeekDates();
+  const weekStart = weekDates[0]; // thứ 2
+
+  // Lấy tất cả slot trong tuần này từ schedule_slots
+  const { data: raw } = await db.from('schedule_slots')
+    .select('id,week_start,day_of_week,class_name,session,start_time,end_time,subject,notes')
+    .eq('week_start', weekStart)
+    .order('day_of_week').order('start_time');
+
+  // Gắn thêm session_date vào mỗi slot rồi lọc theo lớp
+  const withDates = (raw||[]).map(s => ({
+    ...s,
+    session_date: slotToDateStr(s.week_start, s.day_of_week)
+  }));
+
+  _weekSessions = filterForMyClasses(withDates);
+
+  // Count by date
+  const countByDate = {};
+  _weekSessions.forEach(s => {
+    countByDate[s.session_date] = (countByDate[s.session_date]||0) + 1;
+  });
+
+  renderStrip(weekDates, countByDate);
+  updateWeekLabel(weekDates);
+  renderWeekWidget(weekDates);
+  renderDaySessions();
+}
+
+function renderWeekWidget(weekDates){
+  const today = todayStr();
+  const total = _weekSessions.length;
+  if(!total || _weekOffset !== 0){
+    document.getElementById('weekWidget').style.display = 'none';
+    return;
+  }
+  const remaining = _weekSessions.filter(s => s.session_date >= today).length;
+
+  document.getElementById('weekWidget').style.display = '';
+  document.getElementById('weekWidgetText').innerHTML =
+    `Còn <span style="color:#60a5fa;font-weight:900">${remaining}</span> buổi · Tổng ${total}`;
+
+  document.getElementById('weekWidgetDots').innerHTML = _weekSessions.map(s => {
+    const isPast  = s.session_date < today;
+    const isToday = s.session_date === today;
+    const color  = isPast ? 'var(--green)' : isToday ? '#60a5fa' : 'rgba(255,255,255,.15)';
+    const border = isToday ? '2px solid #60a5fa' : '2px solid transparent';
+    return `<span style="width:10px;height:10px;border-radius:50%;background:${color};border:${border};flex-shrink:0" title="${esc(s.subject||'')}"></span>`;
+  }).join('');
+}
+
+function renderDaySessions(){
+  const sessions = _weekSessions.filter(s => s.session_date === _selectedDate);
+  const isToday  = _selectedDate === todayStr();
+
+  document.getElementById('dayLabel').textContent =
+    isToday ? '🗓 Hôm nay' : fmtLongDate(_selectedDate);
+
+  if(!sessions.length){
+    document.getElementById('sessList').innerHTML =
+      '<div class="empty"><span>📭</span>Không có buổi nào ngày này</div>';
+    return;
+  }
+  document.getElementById('sessList').innerHTML = sessions.map(renderSessCard).join('');
+}
+
+function selectDate(dateStr){
+  _selectedDate = dateStr;
+  document.querySelectorAll('.cal-day').forEach(el => el.classList.remove('selected'));
+  const idx = getWeekDates().indexOf(dateStr);
+  const days = document.querySelectorAll('.cal-day');
+  if(idx >= 0 && days[idx]) days[idx].classList.add('selected');
+  renderDaySessions();
+}
+
+function prevWeek(){ _weekOffset--; loadSchedule(); }
+function nextWeek(){ _weekOffset++; loadSchedule(); }
+function goToday(){ _weekOffset = 0; _selectedDate = todayStr(); loadSchedule(); }
+
+// Auto-refresh mỗi 60 giây
+setInterval(() => loadSchedule(), 60000);
+
+loadSchedule();
+</script>
+</body>
+</html>
